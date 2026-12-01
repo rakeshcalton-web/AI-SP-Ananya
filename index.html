@@ -108,6 +108,8 @@ body:not(.fac) .fac-only{display:none!important}
 .plan-row input[type=text]{width:100%}
 .res{background:var(--panel);border-radius:14px;padding:18px;margin:16px 0}
 .res h3{font-size:22px;margin-bottom:10px}
+.slotc.missing{outline:3px solid var(--red);background:light-dark(#fdecea,#2c1715)}
+.ddxerr{color:var(--red);font-weight:700;font-size:16px}.ddxok{color:var(--ok);font-weight:700;font-size:16px}
 .saved{color:var(--ok);font-size:13px;font-weight:600;margin-left:8px}
 @media(max-width:800px){.two,.slotc,.plan-row{grid-template-columns:minmax(0,1fr)}}
 .tx,.set{margin-top:14px}.tx summary,.set summary{cursor:pointer;min-height:40px;font-weight:600;display:flex;align-items:center}
@@ -624,15 +626,19 @@ function renderDdx(){ const opts=DDX.options;
     ${d.dx==='__other'?`<input type="text" data-i="${i}" class="dother" placeholder="Your diagnosis" value="${esc(d.other)}" style="margin-top:8px;width:100%">`:''}
     <label class="blk">Rationale: supporting and opposing features<textarea data-i="${i}" class="dwhy" rows="3">${esc(d.why)}</textarea></label>
     ${shown()&&S.ddxSubmitted?`<div class="key"><strong>Model ${i+1}:</strong> ${esc(DDX.model[i])}. ${esc(DDX.why[i])}</div>`:''}</div></div>`).join('')
-   + `<div class="row"><button class="pri" type="button" id="ddxGo">${S.ddxSubmitted?'Update differentials':'Submit differentials'}</button><span class="small" id="ddxMsg" role="status">${S.ddxSubmitted?'Submitted. This is your team\'s Gate A answer.':''}</span></div>`; }
+   + `<div class="row"><button class="pri" type="button" id="ddxGo">${S.ddxSubmitted?'Update differentials':'Submit differentials'}</button><span id="ddxMsg" role="status" class="${S.ddxSubmitted?'ddxok':''}">${S.ddxSubmitted?'✓ Saved at '+(S.ddxSavedAt||'')+'. This ranking is your team\'s Gate A answer, and it is in the Transcript.':''}</span></div>`; }
 $('#ddxMain').addEventListener('change',e=>{ const t=e.target, i=+t.dataset.i; if(t.classList.contains('dsel')){ S.ddx[i].dx=t.value; renderDdx(); } });
 $('#ddxMain').addEventListener('input',e=>{ const t=e.target, i=+t.dataset.i; if(t.classList.contains('dwhy')) S.ddx[i].why=t.value; if(t.classList.contains('dother')) S.ddx[i].other=t.value; });
 $('#ddxMain').addEventListener('click',e=>{ if(e.target.id!=='ddxGo') return; if(!needTeam()) return;
   const name=d=>d.dx==='__other'?d.other.trim():d.dx;
-  const bad=S.ddx.findIndex(d=>!name(d)||d.why.trim().length<5);
-  if(bad>-1){ $('#ddxMsg').textContent=`Differential ${bad+1} needs a diagnosis and a rationale.`; return; }
-  const names=S.ddx.map(name); if(new Set(names).size<5){ $('#ddxMsg').textContent='Choose five different diagnoses.'; return; }
-  ensureStarted(); S.ddxSubmitted=true; S.ddx.forEach((d,i)=>log(`DIFFERENTIAL ${i+1}`,`${name(d)} | rationale: ${d.why.trim()}`)); renderDdx(); save(); });
+  document.querySelectorAll('#ddxMain .slotc').forEach(el=>el.classList.remove('missing'));
+  const flag=(i,msg)=>{ const el=document.querySelectorAll('#ddxMain .slotc')[i]; if(el){ el.classList.add('missing'); el.scrollIntoView({behavior:'smooth',block:'center'}); }
+    const m=$('#ddxMsg'); m.textContent=msg; m.className='ddxerr'; };
+  const bad=S.ddx.findIndex(d=>!name(d)); if(bad>-1) return flag(bad,`Not saved: choose a diagnosis for number ${bad+1}.`);
+  const badw=S.ddx.findIndex(d=>d.why.trim().length<3); if(badw>-1) return flag(badw,`Not saved: write a short rationale for number ${badw+1} (${name(S.ddx[badw])}).`);
+  const names=S.ddx.map(n=>name(n).toLowerCase()); const dup=names.findIndex((n,i)=>names.indexOf(n)!==i); if(dup>-1) return flag(dup,`Not saved: number ${dup+1} repeats an earlier diagnosis. Choose five different ones.`);
+  ensureStarted(); S.ddxSubmitted=true; S.ddxSavedAt=stamp(); S.ddx.forEach((d,i)=>log(`DIFFERENTIAL ${i+1}`,`${name(d)} | rationale: ${d.why.trim()}`)); renderDdx(); save();
+  $('#ddxMsg').scrollIntoView({behavior:'smooth',block:'center'}); });
 
 /* ---------- 4 · diagnostic plan: choose + justify, then interpret ---------- */
 function renderPlan(){
