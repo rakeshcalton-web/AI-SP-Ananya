@@ -504,7 +504,8 @@ async function ask(text){
   try{
     if(S.engine==='ai' && sample){ if(!MATCH) MATCH=makeMatcher(intents, D.script.examples||{}, D.script.more||{}); const mm=MATCH.match(text,{last:lastTopic}); const hint=mm.id||'none'; if(mm.kind==='intent') lastTopic=mm.id;
       res=await aiReply(text,hint,t=>{ span.textContent=t; cap.textContent=t; if(t!=='…') feed(t,false); }); if(!res.reply) throw new Error('empty'); }
-    else res=scriptedReply(text);
+    else { res=scriptedReply(text); const w=res.reply.split(/\s+/).length, heavy=/(worr|scar|serious|children|blood|cost|insurance|mother|alone)/i.test(res.reply);
+      const pause=900+Math.min(900,w*25)+(heavy?700:0)+Math.random()*500; await new Promise(r=>setTimeout(r,pause)); }
   }catch(e){ hush(); spoken=0; res=scriptedReply(text); if(e&&e.code==='not_granted'){ S.engine='script'; $('#engine').value='script'; $('#engineNote').textContent='AI not allowed here, so Ananya switched to the scripted engine.'; } }
   thinking=false; lastReply=res.reply; muteUntil=Math.max(muteUntil,Date.now()+400); span.textContent=res.reply; cap.textContent=res.reply; S.hist.push({r:'user',t:text},{r:'assistant',t:res.reply});
   res.ids.forEach(id=>S.covered.add(id)); renderCov(); log('ANANYA',res.reply);
@@ -526,7 +527,7 @@ function isEcho(t){ const w=words(t); if(!w.length) return true; if(Date.now()-l
 function worthSending(t){ const w=words(t).filter(x=>!/^(um+|uh+|hmm+|ah+|er+|mm+|oh)$/.test(x)); return w.length>=2 || /^(yes|no|okay|ok|thanks|hello|hi)$/i.test(t.trim()); }
 function ui(){ const on=rec||conv; $('#talk').classList.toggle('on',on); $('#mic').classList.toggle('on',on); $('#stage').classList.toggle('talking',on);
   $('#talk').textContent = handsFree() ? (conv?'End conversation':'Start conversation') : (rec?(held?'Release to send':'Listening… click to send'):'Hold to talk (or hold Space)'); }
-function micFail(err){ rec=false; held=false; conv=false; ui(); $('#talkNote').textContent = err&&err.code==='not_granted' ? 'Microphone permission was declined. Reload the page and choose Allow, or type your questions.' : 'The microphone did not start. Try again, or type your question.'; }
+function micFail(err){ rec=false; held=false; conv=false; ui(); $('#talkNote').textContent = err&&err.code==='not_granted' ? 'Chrome is blocking the microphone. Click the icon left of the web address, set Microphone to Allow, then reload. On a Mac also check System Settings › Privacy & Security › Microphone › Google Chrome. Or type your questions.' : 'The microphone did not start. Try again, or type your question.'; }
 function setNote(){ $('#talkNote').textContent = handsFree() ? (conv?'Just talk. She answers when you finish a sentence, and does not listen while she is speaking. Headphones work best.':'Click Start conversation once, allow the microphone, then talk to her naturally.') : 'Hold the button (or Space) while you speak; let go to send.'; }
 /* hands-free */
 function startConv(){ if(!dict){ $('#talkNote').textContent=noVoice; $('#q').focus(); return; } hush(); dictBuf=''; $('#q').value=''; conv=true; ui(); setNote(); setStatus('Listening to you'); dict.start().catch(micFail); }
@@ -543,7 +544,7 @@ function up(){ if(handsFree()) return; if(rec && held){ if(Date.now()-downAt<350
 document.addEventListener('keydown',e=>{ if(handsFree()||e.code!=='Space'||e.repeat) return; const t=e.target; if(t && /INPUT|TEXTAREA|SELECT|BUTTON/.test(t.tagName)) return; if($('#v-history').classList.contains('hide')) return; e.preventDefault(); startRec(true); });
 document.addEventListener('keyup',e=>{ if(!handsFree() && e.code==='Space' && rec && held){ e.preventDefault(); stopRec(); } });
 $('#vmode').addEventListener('change',()=>{ if(conv) endConv(); if(rec) stopRec(); ui(); setNote(); });
-function onPartial(text){ if(rec){ partialTxt=(dictBuf+' '+text).trim(); $('#q').value=partialTxt; return; } if(conv && !deaf()) $('#q').value=(dictBuf+' '+text).trim(); }
+function onPartial(text){ if(conv && !deaf()) setStatus('Hearing: '+text.slice(-60)); if(rec){ partialTxt=(dictBuf+' '+text).trim(); $('#q').value=partialTxt; return; } if(conv && !deaf()) $('#q').value=(dictBuf+' '+text).trim(); }
 function onFinal(text){ if(rec){ dictBuf=(dictBuf+' '+text).trim(); $('#q').value=dictBuf; return; }
   if(!conv) return; if(deaf()){ dictBuf=''; $('#q').value=''; return; }
   dictBuf=(dictBuf+' '+text).trim(); $('#q').value=dictBuf; clearTimeout(sendTimer); sendTimer=setTimeout(flushFree,900); }
@@ -747,11 +748,17 @@ show('history'); addMsg('sys','Ananya is sitting in the consulting room. Knock, 
 /* ---------- voice input outside claude.ai: the browser's own speech recognition (Chrome, Edge) ---------- */
 function webDict(){ const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return null;
   let r=null, want=false; const h={p:()=>{},f:()=>{},s:()=>{}};
-  const make=()=>{ r=new SR(); r.lang=navigator.language||'en-US'; r.continuous=true; r.interimResults=true;
+  const OK_LANGS=['en-US','en-GB','en-IN','en-AU','en-CA','en-NZ','en-ZA','en-IE'];
+  let lang='en-US';
+  const make=()=>{ r=new SR(); r.lang=lang; r.continuous=true; r.interimResults=true;
     r.onresult=e=>{ let interim=''; for(let i=e.resultIndex;i<e.results.length;i++){ const t=e.results[i][0].transcript; if(e.results[i].isFinal) h.f({text:t}); else interim+=t; } if(interim) h.p({text:interim}); };
-    r.onstart=()=>h.s({state:'listening'});
+    r.onstart=()=>{ h.s({state:'listening'}); if(conv) setStatus('Listening… speak now'); };
     r.onend=()=>{ if(want){ try{ r.start(); }catch(e){ setTimeout(()=>{ try{ if(want) r.start(); }catch(_){} },300); } } else h.s({state:'idle',reason:'stopped'}); };
-    r.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed'){ want=false; h.s({state:'idle',reason:'not_granted'}); micFail({code:'not_granted'}); } }; };
+    r.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed'){ want=false; h.s({state:'idle',reason:'not_granted'}); micFail({code:'not_granted'}); }
+      else if(e.error==='audio-capture'){ want=false; h.s({state:'idle',reason:'no_mic'}); $('#talkNote').textContent='No microphone was found. Check that one is connected and that Chrome may use it (Mac: System Settings › Privacy & Security › Microphone).'; conv=false; ui(); }
+      else if(e.error==='language-not-supported'){ lang='en-US'; }
+      else if(e.error!=='no-speech' && e.error!=='aborted' && e.error!=='network'){ $('#talkNote').textContent='Voice recognition stopped ('+e.error+'). Click Start conversation again, or type your questions.'; }
+      if(e.error==='network'){ want=false; h.s({state:'idle',reason:'network'}); $('#talkNote').textContent='Voice recognition needs an internet connection and could not reach its service. Type your questions instead, or try again.'; conv=false; ui(); } }; };
   return { start:()=>{ want=true; make(); try{ r.start(); }catch(e){ return Promise.reject(e); } return Promise.resolve(); },
     stop:()=>{ want=false; try{ r&&r.stop(); }catch(e){} return Promise.resolve(); },
     onPartial:f=>{h.p=f;}, onFinal:f=>{h.f=f;}, onState:f=>{h.s=f;} }; }
