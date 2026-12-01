@@ -458,13 +458,14 @@ const MALE=/rishi|prabhat|ravi|hemant|madhur|bashkar|aarav|kunal|prateek/i;
 let voices=[];
 function loadVoices(){ if(!('speechSynthesis' in window)) return; voices=speechSynthesis.getVoices();
   const sc=v=>{let s=0; if(/en[-_]IN/i.test(v.lang)) s+=10; if(/hi[-_]IN/i.test(v.lang)) s+=2; if(/bn[-_]IN/i.test(v.lang)) s+=3; if(MALE.test(v.name)) s-=8; if(PREF.some(r=>r.test(v.name))) s+=5; if(/natural|online|neural/i.test(v.name)) s+=3; if(/^en/i.test(v.lang)) s+=1; return s;};
-  voices.sort((a,b)=>sc(b)-sc(a)); const sel=$('#voice'), prev=sel.value||safeGet('ananyaVoice4');
+  voices.sort((a,b)=>sc(b)-sc(a)); const sel=$('#voice'), prev=sel.value||safeGet('ananyaVoice5');
   const indian=voices.filter(v=>/(en|hi|bn)[-_]IN/i.test(v.lang)); const pool=indian.length?indian:voices.filter(v=>/^en/i.test(v.lang));
   sel.innerHTML = '<optgroup label="Indian voices on this computer">'+pool.map(v=>`<option value="b:${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})${MALE.test(v.name)?' · male voice':''}</option>`).join('')+'</optgroup>'+(tts?'<optgroup label="Natural voices (Claude) · use with Press to talk">'+['airy','glassy','rounded','buttery'].map(n=>`<option value="c:${n}">Natural voice: ${n}</option>`).join('')+'</optgroup>':'');
-  const good=voices.find(v=>/en[-_]IN/i.test(v.lang) && /natural|online|neural|premium|enhanced|siri/i.test(v.name) && !MALE.test(v.name)) || voices.find(v=>/en[-_]IN/i.test(v.lang) && !MALE.test(v.name)) || voices.find(v=>/en[-_]IN/i.test(v.lang)) || voices.find(v=>/hi[-_]IN/i.test(v.lang) && !MALE.test(v.name));
+  const gHindi=voices.find(v=>/google/i.test(v.name) && /hi[-_]IN/i.test(v.lang));
+  const good=gHindi || voices.find(v=>/en[-_]IN/i.test(v.lang) && /natural|online|neural|premium|enhanced|siri/i.test(v.name) && !MALE.test(v.name)) || voices.find(v=>/en[-_]IN/i.test(v.lang) && !MALE.test(v.name)) || voices.find(v=>/en[-_]IN/i.test(v.lang)) || voices.find(v=>/hi[-_]IN/i.test(v.lang) && !MALE.test(v.name));
   if(prev && [...sel.options].some(o=>o.value===prev)) sel.value=prev;
   else if(good) sel.value='b:'+good.name;
-  const top=voices[0]; $('#voiceNote').textContent = !indian.length ? 'No Indian voices on this computer. On a Mac: System Settings › Accessibility › Spoken Content › System voice › Manage Voices › English (India). Or open this page in Microsoft Edge (Neerja).' : good && /natural|online|neural|premium|enhanced/i.test(good.name) ? '' : 'This computer has no natural-sounding Indian-English voice. For a natural Indian voice, open this page in Microsoft Edge (Neerja), or add an English (India) premium voice on a Mac.'; }
+  const top=voices[0]; $('#voiceNote').textContent = !indian.length ? 'No Indian voices on this computer. On a Mac: System Settings › Accessibility › Spoken Content › System voice › Manage Voices › English (India). Or open this page in Microsoft Edge (Neerja).' : good && (good===gHindi || /natural|online|neural|premium|enhanced/i.test(good.name)) ? '' : 'This computer has no natural-sounding Indian-English voice. For a natural Indian voice, open this page in Microsoft Edge (Neerja), or add an English (India) premium voice on a Mac.'; }
 if('speechSynthesis' in window){ loadVoices(); speechSynthesis.onvoiceschanged=loadVoices; }
 function safeGet(k){ try{return localStorage.getItem(k);}catch(e){return null;} }
 function safeSet(k,v){ try{localStorage.setItem(k,v);}catch(e){} }
@@ -476,7 +477,7 @@ function playOne(text){ return new Promise(res=>{ let done=false; const fin=()=>
   setTimeout(fin, 3000+text.split(/\s+/).length*600);
   const v=$('#voice').value||'', av=$('#stage');
   const browserSay=()=>{ if(!('speechSynthesis' in window)) return fin();
-  const voice=voices.find(x=>'b:'+x.name===v) || voices.find(x=>/en[-_]IN/i.test(x.lang)) || voices.find(x=>/^en/i.test(x.lang)); const u=new SpeechSynthesisUtterance(text);
+  const voice=voices.find(x=>'b:'+x.name===v) || voices.find(x=>/google/i.test(x.name)&&/hi[-_]IN/i.test(x.lang)) || voices.find(x=>/en[-_]IN/i.test(x.lang)) || voices.find(x=>/^en/i.test(x.lang)); const u=new SpeechSynthesisUtterance(text);
   if(voice){ u.voice=voice; u.lang=voice.lang; } else u.lang='en-IN';
   u.rate=0.92; u.pitch=1.02; u.onboundary=()=>{ bump=1; }; u.onstart=()=>{ av.classList.add('speaking'); setStatus('Speaking…'); }; u.onend=u.onerror=fin;
   speechSynthesis.speak(u); };
@@ -484,7 +485,7 @@ function playOne(text){ return new Promise(res=>{ let done=false; const fin=()=>
   browserSay(); }); }
 function hush(){ sq=[]; try{speechSynthesis.cancel();}catch(e){} try{tts&&tts.stop();}catch(e){} $('#stage').classList.remove('speaking'); }
 $('#testVoice').addEventListener('click',()=>{ $('#speakOn').checked=true; hush(); speak("Hello Doctor. I'm Ananya. I've been getting very short of breath."); });
-$('#voice').addEventListener('change',e=>{ safeSet('ananyaVoice4',e.target.value); if(e.target.value.startsWith('c:') && $('#vmode').value==='free'){ $('#vmode').value='ptt'; $('#vmode').dispatchEvent(new Event('change')); $('#talkNote').textContent='Natural voices cannot play while the microphone is open, so this switched to Press to talk: hold the button (or Space) while you speak.'; } });
+$('#voice').addEventListener('change',e=>{ safeSet('ananyaVoice5',e.target.value); if(e.target.value.startsWith('c:') && $('#vmode').value==='free'){ $('#vmode').value='ptt'; $('#vmode').dispatchEvent(new Event('change')); $('#talkNote').textContent='Natural voices cannot play while the microphone is open, so this switched to Press to talk: hold the button (or Space) while you speak.'; } });
 $('#photo').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return; let im=$('#photoImg'); if(!im){ im=document.createElement('img'); im.className='photo'; im.id='photoImg'; im.alt='Ananya'; $('#stage').insertBefore(im,$('#stage .wave')); $('#stage').classList.remove('nophoto'); } im.src=URL.createObjectURL(f); faceCustom=true; faceOn=false; $('#stage').classList.remove('animated'); im.addEventListener('load',startFace,{once:true}); });
 
 /* ---------- settings (no start gate) ---------- */
